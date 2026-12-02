@@ -12,9 +12,12 @@ and the tests are compiled with Emscripten, and one small file (`wasm/api.cpp`) 
 
 ## What you can do
 
+- Use the four **Try it** buttons at the top if you only have a minute. Each one fills in the order form and sends a real
+  order: buy at the lowest ask or sell at the highest bid (both cross the book and trade at once), rest a buy below the
+  market, or start the bot traffic. The result shows under the buttons, and the trades your orders make are marked **you** in the trades list.
 - Pick one of three example products (WHEAT, COPPER, SALMON; made-up names with prices in whole ticks).
 - Place a buy or sell order, limit or market, with GTC, IOC or FOK, and watch the book depth, the trades and the raw
-  market data feed messages update. Click a price in the book to fill it into the form. Cancel your resting orders.
+  market data feed messages update. Click a row in the book to fill in an order that trades against it. Cancel your resting orders.
 - Press **Simulate traffic** to run a seeded random stream of orders from eight bot accounts. A running **ops/sec** counter
   shows how fast the engine is going in your browser. The same seed always gives the same market, and **Reset with seed** starts over.
 - The line under the controls shows the ledger check: every trade is in the ledger, and cash and quantity must balance.
@@ -59,4 +62,4 @@ animation frame, so the page stays responsive.
 
 - The books only show the top 10 price levels.
 - The ledger in the page keeps its last 20,000 entries (the balances are always complete).
-- I checked it in headless Chromium. I have not tested other browsers or phones.
+- I checked it in headless Chromium, including a 390 pixel wide window. I have not tested other browsers or real phones.

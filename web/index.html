@@ -4,71 +4,153 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>matchbook demo</title>
+<meta name="description" content="A C++ order matching engine compiled to WebAssembly. Place orders and watch them match, all inside your browser.">
 <link rel="icon" href="data:,">
 <style>
   :root {
-    --bg: #f6f5f1; --card: #ffffff; --ink: #1c1d1f; --muted: #6b6f76; --line: #e3e1da;
+    --bg: #f6f5f1; --card: #ffffff; --ink: #1c1d1f; --muted: #62666d; --line: #e3e1da;
     --buy: #1a7f4b; --buy-bg: #dff1e6; --sell: #b3372d; --sell-bg: #f6e0dd; --accent: #234a7a;
+    --on-fill: #ffffff; --mine: #fff4cc; --mine-ink: #6b5200; --focus: #234a7a;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #141516; --card: #1d1f21; --ink: #e8e8e6; --muted: #9a9ea5; --line: #2e3033;
+      --bg: #141516; --card: #1d1f21; --ink: #e8e8e6; --muted: #a0a4ab; --line: #2e3033;
       --buy: #54c088; --buy-bg: #1d3a2b; --sell: #ee7d72; --sell-bg: #442421; --accent: #8fb4e8;
+      --on-fill: #141516; --mine: #3a3218; --mine-ink: #f1d37a; --focus: #8fb4e8;
     }
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; }
   .wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .lede { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
-  .lede a { color: var(--accent); }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .num, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
-  .tabs button { padding: 6px 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  [hidden] { display: none !important; }
+
+  /* Header */
+  .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0; max-width: 72ch; }
+  .live { flex: none; display: inline-flex; align-items: center; gap: 7px; margin: 4px 0 0; padding: 4px 10px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--card); font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .live.on i { background: var(--buy); }
+  .live.bad i { background: var(--sell); }
+  @media (max-width: 700px) { .top { flex-direction: column; gap: 8px; } }
+
+  /* Guided steps */
+  .guide { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  .guide-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .guide h2 { font-size: 15px; margin: 0; }
+  .guide-head p { margin: 0; font-size: 13px; color: var(--muted); }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; counter-reset: step; }
+  .steps li { counter-increment: step; min-width: 0; }
+  .step { width: 100%; height: 100%; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; row-gap: 2px; align-items: start; text-align: left;
+    padding: 9px 10px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; background: var(--bg); color: var(--ink);
+    font: inherit; cursor: pointer; }
+  .step::before { content: counter(step); grid-row: span 2; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: var(--bg);
+    font-size: 12px; font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
+  .step b { font-size: 14px; }
+  .step > span { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+  .step.buy { border-left-color: var(--buy); }
+  .step.sell { border-left-color: var(--sell); }
+  .step:hover { border-color: var(--muted); }
+  .step.buy:hover { border-left-color: var(--buy); } .step.sell:hover { border-left-color: var(--sell); } .step.run:hover { border-left-color: var(--accent); }
+  .step:disabled { opacity: .55; cursor: not-allowed; }
+  .step.on { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
+  .step.on > span { color: var(--on-fill); opacity: .85; }
+  .step.on::before { background: var(--on-fill); color: var(--accent); }
+  @media (max-width: 900px) { .steps { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) {
+    .guide-head p, .step .why { display: none; }
+    .steps { gap: 8px; } .step { padding: 8px; column-gap: 7px; } .step > span { font-size: 12px; }
+  }
+
+  .result { margin: 10px 0 0; padding: 6px 10px; border-radius: 6px; font-size: 13.5px; background: var(--bg); color: var(--muted); }
+  .result.fill { background: var(--mine); color: var(--mine-ink); }
+  .result.rest { background: var(--bg); color: var(--ink); }
+  .result.bad { background: var(--sell-bg); color: var(--sell); }
+
+  /* Product tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .tabs .label { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  .tabs button { padding: 5px 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
     border-radius: 999px; cursor: pointer; font: inherit; }
   .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  /* Panels */
   .grid { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 14px; }
   @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card-head .count { font-size: 12px; color: var(--muted); }
   .card h3 { font-size: 13px; margin: 14px 0 6px; color: var(--muted); font-weight: 600; }
-  .ladder .row { position: relative; display: grid; grid-template-columns: 1fr 1fr 40px; padding: 2px 6px; cursor: pointer; font-size: 14px; }
-  .ladder .row:hover { outline: 1px solid var(--line); }
-  .ladder .bar { position: absolute; top: 0; bottom: 0; right: 0; opacity: .9; z-index: 0; }
-  .ladder .row span { position: relative; z-index: 1; }
-  .ladder .row span { text-align: right; }
-  .ladder .row span:first-of-type { text-align: left; }
-  .ladder .ask .bar { background: var(--sell-bg); } .ladder .ask span:first-child { color: var(--sell); }
-  .ladder .bid .bar { background: var(--buy-bg); } .ladder .bid span:first-child { color: var(--buy); }
-  .ladder .head { color: var(--muted); font-size: 12px; cursor: default; }
-  .ladder .head:hover { outline: none; }
-  .ladder .mid { padding: 6px; color: var(--muted); font-size: 13px; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); margin: 4px 0; }
+  .hint { font-size: 12.5px; color: var(--muted); margin: 0 0 10px; line-height: 1.4; }
+  .hint .b { color: var(--buy); font-weight: 600; } .hint .s { color: var(--sell); font-weight: 600; }
+
+  /* Order book ladder */
+  .ladder .row { position: relative; display: grid; grid-template-columns: 1fr 1fr 56px; align-items: center; height: 23px; padding: 0 8px; font-size: 14px; }
+  .ladder .row.lvl { cursor: pointer; }
+  .ladder .row.lvl:hover { outline: 1px solid var(--muted); outline-offset: -1px; }
+  .ladder .bar { position: absolute; top: 1px; bottom: 1px; right: 0; z-index: 0; }
+  .ladder .row span { position: relative; z-index: 1; text-align: right; }
+  .ladder .row span:first-of-type { text-align: left; font-weight: 600; }
+  .ladder .ask .bar { background: var(--sell-bg); } .ladder .ask span:first-of-type { color: var(--sell); }
+  .ladder .bid .bar { background: var(--buy-bg); } .ladder .bid span:first-of-type { color: var(--buy); }
+  .ladder .head { color: var(--muted); font-size: 12px; height: 20px; }
+  .ladder .head span:first-of-type { font-weight: 400; }
+  .ladder .side-label { font-size: 11.5px; color: var(--muted); padding: 1px 8px; }
+  .ladder .side-label.a { color: var(--sell); } .ladder .side-label.b { color: var(--buy); }
+  .you { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 4px; background: var(--mine); color: var(--mine-ink);
+    font: normal 600 10.5px/1.5 system-ui, sans-serif; vertical-align: 1px; }
+  .ladder .mid { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; padding: 6px 8px; margin: 4px 0; font-size: 12.5px; color: var(--muted);
+    border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+  .ladder .mid b { color: var(--ink); font-weight: 600; }
+
+  /* Order form */
   .side { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
   .side button { padding: 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 8px; cursor: pointer; font: inherit; font-weight: 600; }
-  .side button[data-side="buy"][aria-pressed="true"] { background: var(--buy); color: #fff; border-color: var(--buy); }
-  .side button[data-side="sell"][aria-pressed="true"] { background: var(--sell); color: #fff; border-color: var(--sell); }
+  .side button[data-side="buy"][aria-pressed="true"] { background: var(--buy); color: var(--on-fill); border-color: var(--buy); }
+  .side button[data-side="sell"][aria-pressed="true"] { background: var(--sell); color: var(--on-fill); border-color: var(--sell); }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
   input, select { width: 100%; padding: 7px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; margin-top: 3px; }
+  input:disabled { opacity: .5; }
+  input[aria-invalid="true"] { border-color: var(--sell); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  button.go { width: 100%; padding: 9px; border: 0; border-radius: 8px; background: var(--accent); color: var(--bg); font: inherit; font-weight: 600; cursor: pointer; }
+  .tif-help { font-size: 12px; color: var(--muted); margin: -2px 0 10px; }
+  button.go { width: 100%; padding: 9px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-fill); font: inherit; font-weight: 600; cursor: pointer; }
+  button.go.buy { background: var(--buy); } button.go.sell { background: var(--sell); }
   button.small { padding: 2px 8px; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px; }
   .msg { min-height: 1.4em; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .msg.bad { color: var(--sell); }
   .mine div { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; font-size: 13px; }
   .empty { color: var(--muted); font-size: 13px; }
   .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 1px 0; }
-  .tape div { display: grid; grid-template-columns: 84px 52px 1fr; font-size: 13px; padding: 1px 0; }
-  .tape .buy .p { color: var(--buy); } .tape .sell .p { color: var(--sell); }
+
+  /* Trades and feed */
+  .tape { min-height: calc(14 * 21px + 20px); }
+  .tape div { display: grid; grid-template-columns: 64px 52px 52px 1fr; font-size: 13px; height: 21px; align-items: center; padding: 0 4px; border-radius: 4px; }
+  .tape .th { color: var(--muted); font: 12px system-ui, sans-serif; height: 20px; }
+  .tape .buy .p, .tape .buy .sd { color: var(--buy); } .tape .sell .p, .tape .sell .sd { color: var(--sell); }
   .tape .seq { color: var(--muted); }
-  .feed { font-size: 11px; color: var(--muted); max-height: 200px; overflow: hidden; word-break: break-all; }
-  .feed div { padding: 1px 0; border-bottom: 1px solid var(--line); }
+  .tape .q { text-align: right; padding-right: 12px; }
+  .tape .me { background: var(--mine); }
+  .tape .fresh { animation: fresh 1.2s ease-out; }
+  @keyframes fresh { from { background: var(--mine); } }
+  @media (prefers-reduced-motion: reduce) { .tape .fresh { animation: none; } }
+  .feed { font-size: 11px; color: var(--muted); max-height: 200px; overflow: auto; word-break: break-all; }
+  .feed div { padding: 2px 0; border-bottom: 1px solid var(--line); }
+
+  /* Traffic */
   .sim { margin-top: 14px; display: grid; grid-template-columns: auto 1fr; gap: 20px; align-items: center; }
-  @media (max-width: 700px) { .sim { grid-template-columns: 1fr; } }
+  @media (max-width: 700px) { .sim { grid-template-columns: 1fr; gap: 12px; } }
   .rate { font-size: 34px; font-weight: 600; line-height: 1.1; }
-  .rate small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; max-width: 34ch; }
+  .rate small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; max-width: 34ch; margin-top: 4px; }
   .controls { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
   .controls label { margin: 0; width: 110px; }
   .controls button { padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
-  .controls button.on { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 600; }
+  .controls button.on { background: var(--accent); color: var(--on-fill); border-color: var(--accent); font-weight: 600; }
   .ok { color: var(--buy); } .bad { color: var(--sell); }
   .stats { color: var(--muted); font-size: 13px; margin-top: 8px; }
   footer { margin-top: 18px; color: var(--muted); font-size: 12px; max-width: 80ch; }
@@ -77,43 +159,70 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>matchbook</h1>
-  <p class="lede">An order matching engine written in C++ and compiled to WebAssembly, running in this page. Place buy and
-    sell orders on a few example products, watch the book and the trades change, or let it run a seeded random stream of
-    orders. Nothing here talks to a server. <a href="https://github.com/andyhetianjun/matchbook">Source on GitHub</a>.</p>
+  <header class="top">
+    <div>
+      <h1>matchbook</h1>
+      <p class="lede">An order matching engine written in C++ and compiled to WebAssembly, running in this page. It keeps a
+        book of buy and sell orders for a few example products and trades them when the prices meet. Nothing here talks to
+        a server. <a href="https://github.com/andyhetianjun/matchbook">Source on GitHub</a>.</p>
+    </div>
+    <p class="live" id="live" role="status"><i></i><span id="liveText">Loading the engine</span></p>
+  </header>
 
   <div id="loading">Loading the engine...</div>
   <div id="app" hidden>
-    <div class="tabs" id="tabs"></div>
+    <section class="guide" aria-labelledby="guideTitle">
+      <div class="guide-head">
+        <h2 id="guideTitle">Try it</h2>
+        <p>Each button fills in the order form and sends a real order to the engine.</p>
+      </div>
+      <ol class="steps">
+        <li><button class="step buy" id="tryBuy"><b>Buy at the ask</b><span><span id="tryBuyText"></span> <span class="why">Crosses the lowest ask, so it fills now.</span></span></button></li>
+        <li><button class="step sell" id="trySell"><b>Sell at the bid</b><span><span id="trySellText"></span> <span class="why">Crosses the highest bid, so it fills now.</span></span></button></li>
+        <li><button class="step buy" id="tryRest"><b>Rest a buy below</b><span><span id="tryRestText"></span> <span class="why">No seller that low, so it waits in the book.</span></span></button></li>
+        <li><button class="step run" id="tryRun"><b id="tryRunTitle">Simulate traffic</b><span>Bots send random orders. <span class="why">Your resting buy may fill.</span></span></button></li>
+      </ol>
+      <p class="result" id="result">Results show up here, in the trades list and in your account.</p>
+    </section>
+
+    <div class="tabs" id="tabs" role="group" aria-label="Product"><span class="label">Product</span></div>
     <div class="grid">
-      <section class="card ladder">
-        <h2>Order book (top 10 levels)</h2>
-        <div class="row head"><span>price (ticks)</span><span>quantity</span><span>orders</span></div>
+      <section class="card ladder" aria-labelledby="bookTitle">
+        <div class="card-head"><h2 id="bookTitle">Order book</h2><span class="count" id="count"></span></div>
+        <p class="hint">Orders waiting to trade, top 10 prices a side. <span class="s">Asks</span> are sell orders,
+          <span class="b">bids</span> are buy orders. Click a row to trade against it.</p>
+        <div class="row head"><span>Price (ticks)</span><span>Quantity</span><span>Orders</span></div>
+        <div class="side-label a">Asks (sell orders)</div>
         <div id="asks"></div>
-        <div class="mid mono" id="mid"></div>
+        <div class="mid" id="mid"></div>
         <div id="bids"></div>
+        <div class="side-label b">Bids (buy orders)</div>
       </section>
 
-      <section class="card">
-        <h2>Your order</h2>
-        <div class="side" id="side">
-          <button data-side="buy" aria-pressed="true">Buy</button>
-          <button data-side="sell" aria-pressed="false">Sell</button>
-        </div>
-        <div class="two">
-          <label>Type
-            <select id="type"><option value="LIMIT">Limit</option><option value="MARKET">Market</option></select>
-          </label>
-          <label>Time in force
-            <select id="tif"><option value="GTC">GTC (rest on the book)</option><option value="IOC">IOC (fill now or drop)</option><option value="FOK">FOK (all or nothing)</option></select>
-          </label>
-        </div>
-        <div class="two">
-          <label>Price (ticks)<input id="price" type="number" min="1" step="1" value="100"></label>
-          <label>Quantity<input id="qty" type="number" min="1" step="1" value="10"></label>
-        </div>
-        <button class="go" id="submit">Send order</button>
-        <p class="msg" id="msg"></p>
+      <section class="card" aria-labelledby="formTitle">
+        <h2 id="formTitle">Your order</h2>
+        <p class="hint">You are account 0. A buy at or above the lowest ask, or a sell at or below the highest bid, trades.</p>
+        <form id="form" novalidate>
+          <div class="side" id="side" role="group" aria-label="Side">
+            <button type="button" data-side="buy" aria-pressed="true">Buy</button>
+            <button type="button" data-side="sell" aria-pressed="false">Sell</button>
+          </div>
+          <div class="two">
+            <label>Price (ticks)<input id="price" type="number" inputmode="numeric" min="1" step="1" value="100"></label>
+            <label>Quantity<input id="qty" type="number" inputmode="numeric" min="1" step="1" value="10"></label>
+          </div>
+          <div class="two">
+            <label>Type
+              <select id="type"><option value="LIMIT">Limit</option><option value="MARKET">Market</option></select>
+            </label>
+            <label>Time in force
+              <select id="tif"><option value="GTC">GTC</option><option value="IOC">IOC</option><option value="FOK">FOK</option></select>
+            </label>
+          </div>
+          <p class="tif-help" id="tifHelp"></p>
+          <button class="go buy" id="submit" type="submit">Send order</button>
+          <p class="msg" id="msg" aria-live="polite"></p>
+        </form>
         <h3>Your resting orders</h3>
         <div class="mine" id="mine"></div>
         <h3>Your account (this product)</h3>
@@ -121,11 +230,12 @@
         <div class="kv"><span>Cash, all products</span><span class="num" id="cash">0</span></div>
       </section>
 
-      <section class="card">
-        <h2>Trades</h2>
+      <section class="card" aria-labelledby="tradesTitle">
+        <h2 id="tradesTitle">Trades</h2>
+        <p class="hint">Newest first. Side is the incoming order that traded with a resting one. Rows marked <span class="you">you</span> are yours.</p>
         <div class="tape mono" id="tape"></div>
         <h3>Market data feed (newest first)</h3>
-        <div class="feed mono" id="feed"></div>
+        <div class="feed mono" id="feed" tabindex="0" aria-label="Market data feed messages"></div>
       </section>
     </div>
 
@@ -137,7 +247,7 @@
       <div>
         <div class="controls">
           <button id="simBtn">Simulate traffic</button>
-          <label>Seed<input id="seed" type="number" min="0" step="1" value="42"></label>
+          <label>Seed<input id="seed" type="number" inputmode="numeric" min="0" step="1" value="42"></label>
           <button id="resetBtn">Reset with seed</button>
         </div>
         <div class="stats mono" id="stats"></div>
@@ -155,7 +265,15 @@
 <script>
 (async function () {
   const $ = (id) => document.getElementById(id);
-  const M = await createMatchbook();
+  function setLive(text, cls) { $('liveText').textContent = text; $('live').className = 'live ' + (cls || ''); }
+  let M;
+  try {
+    M = await createMatchbook();
+  } catch (e) {
+    $('loading').textContent = 'The engine did not load. This page needs a browser with WebAssembly turned on.';
+    setLive('Engine did not load', 'bad');
+    return;
+  }
   const api = {
     init: M.cwrap('mb_init', null, ['number']),
     command: M.cwrap('mb_command', 'string', ['string']),
@@ -166,96 +284,205 @@
   let current = 0, side = 'buy', refN = 0, totalOps = 0, totalTrades = 0;
   let running = false, batch = 1000;
   const window_ = []; // {wall, ops, ms}: recent batches for the ops/sec figure
+  const myIds = new Set();   // ids of orders you sent
+  const mySeqs = new Set();  // feed sequence numbers of trades your orders took part in
+  let prevMine = new Map();  // your resting orders at the last draw, to notice fills from other accounts
+  let lastTradeSeq = -1;     // newest trade shown, to highlight new ones
+  let last = null;           // latest state
 
   api.init(Number($('seed').value));
   $('loading').hidden = true;
   $('app').hidden = false;
+  setLive('Engine running in your browser', 'on');
 
   SYMBOLS.forEach((s, i) => {
     const b = document.createElement('button');
     b.textContent = s;
     b.setAttribute('aria-pressed', i === 0);
-    b.onclick = () => { current = i; [...$('tabs').children].forEach((c, j) => c.setAttribute('aria-pressed', j === i)); priceSet = false; draw(); };
+    b.onclick = () => {
+      current = i;
+      [...$('tabs').querySelectorAll('button')].forEach((c, j) => c.setAttribute('aria-pressed', j === i));
+      priceSet = false; lastTradeSeq = -1; draw(true);
+    };
     $('tabs').appendChild(b);
   });
-
-  $('side').onclick = (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    side = b.dataset.side;
-    [...$('side').children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.side === side));
-  };
-  $('type').onchange = () => { $('price').disabled = $('type').value === 'MARKET'; };
 
   const fmt = (n) => Number(n).toLocaleString('en-US');
   let priceSet = false;
 
-  function row(cls, l, maxQty) {
+  const TIF_HELP = {
+    GTC: 'GTC: whatever does not trade now waits in the book.',
+    IOC: 'IOC: trade what you can now, drop the rest.',
+    FOK: 'FOK: trade the whole quantity now, or nothing.',
+  };
+
+  function setSide(s) {
+    side = s;
+    [...$('side').children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.side === side));
+    updateSubmit();
+  }
+  function updateSubmit() {
+    const market = $('type').value === 'MARKET';
+    $('price').disabled = market;
+    const q = Math.floor(Number($('qty').value)), p = Math.floor(Number($('price').value));
+    const qty = q > 0 ? fmt(q) + ' ' : '';
+    $('submit').textContent = (side === 'buy' ? 'Buy ' : 'Sell ') + qty + SYMBOLS[current] +
+      (market ? ' at market' : p > 0 ? ' at ' + p : '');
+    $('submit').className = 'go ' + side;
+    $('tifHelp').textContent = TIF_HELP[$('tif').value];
+  }
+  $('side').onclick = (e) => { const b = e.target.closest('button'); if (b) setSide(b.dataset.side); };
+  ['type', 'tif', 'price', 'qty'].forEach((id) => $(id).addEventListener('input', () => {
+    $(id).removeAttribute('aria-invalid'); updateSubmit();
+  }));
+
+  // Fill the form. The guided steps use this before sending.
+  function fill(s, type, tif, price, qty) {
+    setSide(s);
+    $('type').value = type; $('tif').value = tif;
+    if (price) $('price').value = price;
+    $('qty').value = qty;
+    ['price', 'qty'].forEach((id) => $(id).removeAttribute('aria-invalid'));
+    updateSubmit();
+  }
+
+  function row(cls, l, maxQty, mine) {
     const d = document.createElement('div');
-    d.className = 'row ' + cls;
+    d.className = 'row lvl ' + cls;
     d.innerHTML = '<i class="bar" style="width:' + Math.round(100 * l[1] / maxQty) + '%"></i><span class="num">' + l[0] +
-      '</span><span class="num">' + fmt(l[1]) + '</span><span class="num">' + l[2] + '</span>';
-    d.onclick = () => { $('price').value = l[0]; };
+      (mine ? '<em class="you">you</em>' : '') + '</span><span class="num">' + fmt(l[1]) + '</span><span class="num">' + l[2] + '</span>';
+    d.title = cls === 'ask' ? 'Buy at ' + l[0] + ' to trade with these sell orders' : 'Sell at ' + l[0] + ' to trade with these buy orders';
+    d.onclick = () => {
+      fill(cls === 'ask' ? 'buy' : 'sell', 'LIMIT', $('tif').value, l[0], $('qty').value || 10);
+      $('submit').focus();
+    };
     return d;
   }
 
-  function draw() {
-    const s = JSON.parse(api.state(current));
-    const maxQty = Math.max(1, ...s.bids.map((l) => l[1]), ...s.asks.map((l) => l[1]));
-    $('asks').replaceChildren(...s.asks.slice().reverse().map((l) => row('ask', l, maxQty)));
-    $('bids').replaceChildren(...s.bids.map((l) => row('bid', l, maxQty)));
-    const bb = s.bids[0], ba = s.asks[0];
-    $('mid').textContent = bb && ba ? 'spread ' + (ba[0] - bb[0]) + ' tick' + (ba[0] - bb[0] === 1 ? '' : 's') + '   |   ' + fmt(s.orders) + ' resting orders'
-      : fmt(s.orders) + ' resting orders';
-    if (!priceSet && (bb || ba)) { $('price').value = (bb || ba)[0]; priceSet = true; }
+  function say(text, kind) {
+    $('msg').textContent = text;
+    $('msg').className = 'msg' + (kind === 'bad' ? ' bad' : '');
+    $('result').textContent = text;
+    $('result').className = 'result ' + (kind || '');
+  }
 
-    $('tape').replaceChildren(...s.trades.map((t) => {
+  function draw(quiet) {
+    const s = JSON.parse(api.state(current));
+    last = s;
+    const minePrices = new Set(s.mine.map((o) => o[1] + ':' + o[2]));
+    const maxQty = Math.max(1, ...s.bids.map((l) => l[1]), ...s.asks.map((l) => l[1]));
+    const asks = s.asks.slice().reverse().map((l) => row('ask', l, maxQty, minePrices.has('sell:' + l[0])));
+    $('asks').replaceChildren(...asks);
+    const bids = s.bids.map((l) => row('bid', l, maxQty, minePrices.has('buy:' + l[0])));
+    $('bids').replaceChildren(...bids);
+    const bb = s.bids[0], ba = s.asks[0];
+    const spread = bb && ba ? ba[0] - bb[0] : null;
+    $('mid').innerHTML = '<span>Best bid <b class="num">' + (bb ? bb[0] : 'none') + '</b></span><span>Best ask <b class="num">' + (ba ? ba[0] : 'none') +
+      '</b></span>' + (spread !== null ? '<span>Spread <b class="num">' + spread + '</b> tick' + (spread === 1 ? '' : 's') + '</span>' : '');
+    $('count').textContent = fmt(s.orders) + ' resting orders';
+    if (!priceSet && (bb || ba)) { $('price').value = (bb || ba)[0]; priceSet = true; updateSubmit(); }
+
+    // Notice your own trades: the reply to your order lists them, and the feed shows fills of your resting orders.
+    s.feed.forEach((m) => { if (m.type === 'trade' && (myIds.has(m.taker) || myIds.has(m.maker))) mySeqs.add(m.seq); });
+    const head = document.createElement('div');
+    head.className = 'th';
+    head.innerHTML = '<span>Seq</span><span>Price</span><span class="q">Qty</span><span>Side</span>';
+    const newest = s.trades.length ? s.trades[0][0] : -1;
+    $('tape').replaceChildren(head, ...s.trades.map((t) => {
       const d = document.createElement('div');
-      d.className = t[3];
-      d.innerHTML = '<span class="seq">#' + t[0] + '</span><span class="p">' + t[1] + '</span><span>' + t[2] + ' ' + (t[3] === 'buy' ? 'bought' : 'sold') + '</span>';
+      const me = mySeqs.has(t[0]);
+      d.className = t[3] + (me ? ' me' : '') + (!running && lastTradeSeq >= 0 && t[0] > lastTradeSeq ? ' fresh' : '');
+      d.innerHTML = '<span class="seq">#' + t[0] + '</span><span class="p">' + t[1] + '</span><span class="q">' + fmt(t[2]) +
+        '</span><span><span class="sd">' + (t[3] === 'buy' ? 'buy' : 'sell') + '</span>' + (me ? '<em class="you">you</em>' : '') + '</span>';
       return d;
     }));
-    if (!s.trades.length) $('tape').innerHTML = '<span class="empty">no trades yet</span>';
+    lastTradeSeq = newest;
+    if (!s.trades.length) $('tape').insertAdjacentHTML('beforeend', '<span class="empty">No trades yet. Try step 1 above.</span>');
     $('feed').replaceChildren(...s.feed.map((m) => {
       const d = document.createElement('div');
       d.textContent = JSON.stringify(m).replace(/"symbol":"[A-Z]+",/, '');
       return d;
     }));
 
+    // Your resting orders, and fills of them by other accounts since the last draw.
+    const now = new Map(s.mine.map((o) => [o[0], o]));
+    if (!quiet) {
+      let filled = 0, at = null, sd = null;
+      prevMine.forEach((o, id) => {
+        const n = now.get(id);
+        const got = n ? o[3] - n[3] : o[3];
+        if (got > 0) { filled += got; at = o[2]; sd = o[1]; }
+      });
+      if (filled > 0) say('Another account traded with your resting ' + sd + ' at ' + at + ': ' + fmt(filled) + ' filled.', 'fill');
+    }
+    prevMine = now;
     const mine = $('mine');
     mine.replaceChildren(...s.mine.map((o) => {
       const d = document.createElement('div');
       d.innerHTML = '<span class="mono ' + (o[1] === 'buy' ? 'ok' : 'bad') + '">' + o[1] + ' ' + o[3] + ' @ ' + o[2] + '</span>';
       const b = document.createElement('button');
       b.className = 'small'; b.textContent = 'cancel';
-      b.onclick = () => { api.command('CANCEL c' + (++refN) + ' 0 ' + o[0]); draw(); };
+      b.setAttribute('aria-label', 'Cancel ' + o[1] + ' ' + o[3] + ' at ' + o[2]);
+      b.onclick = () => {
+        const r = api.command('CANCEL c' + (++refN) + ' 0 ' + o[0]);
+        draw(true);
+        say(r.includes('"ok":true') ? 'Cancelled your ' + o[1] + ' at ' + o[2] + '.' : 'That order was already gone.', 'rest');
+      };
       d.appendChild(b);
       return d;
     }));
-    if (!s.mine.length) mine.innerHTML = '<span class="empty">none</span>';
+    if (!s.mine.length) mine.innerHTML = '<span class="empty">None. Step 3 above places one.</span>';
 
-    $('pos').textContent = s.ledger.your_position;
+    $('pos').textContent = fmt(s.ledger.your_position);
     $('cash').textContent = fmt(s.ledger.your_cash);
     const L = s.ledger;
     $('stats').innerHTML = fmt(totalOps) + ' random ops run, ' + fmt(L.trades) + ' trades in the ledger. Ledger check: ' +
       (L.balanced ? '<span class="ok">cash and quantity balance</span>' : '<span class="bad">DOES NOT BALANCE</span>') +
       '. Feed sequence for ' + SYMBOLS[current] + ': ' + fmt(s.seq) + '.';
+
+    // Keep the guided steps pointing at the current prices.
+    $('tryBuy').disabled = !ba; $('trySell').disabled = !bb;
+    $('tryBuyText').textContent = ba ? 'Buy ' + Math.min(10, ba[1]) + ' at ' + ba[0] + '.' : 'No sell orders right now.';
+    $('trySellText').textContent = bb ? 'Sell ' + Math.min(10, bb[1]) + ' at ' + bb[0] + '.' : 'No buy orders right now.';
+    $('tryRestText').textContent = 'Buy 10 at ' + restPrice(s) + '.';
+  }
+  function restPrice(s) {
+    const ref = s.bids[0] ? s.bids[0][0] : s.asks[0] ? s.asks[0][0] - 1 : 100;
+    return Math.max(1, ref - 2);
   }
 
-  $('submit').onclick = () => {
+  function send() {
     const type = $('type').value;
     const price = type === 'MARKET' ? 0 : Math.floor(Number($('price').value));
     const qty = Math.floor(Number($('qty').value));
-    if (!(qty > 0) || (type === 'LIMIT' && !(price > 0))) { $('msg').textContent = 'Enter a whole price and quantity above zero.'; return; }
+    const badQty = !(qty > 0), badPrice = type === 'LIMIT' && !(price > 0);
+    $('qty').setAttribute('aria-invalid', badQty); $('price').setAttribute('aria-invalid', badPrice);
+    if (badQty || badPrice) { say('Enter a whole ' + (badPrice ? 'price' : 'quantity') + ' above zero.', 'bad'); (badPrice ? $('price') : $('qty')).focus(); return; }
     const lines = api.command('NEW r' + (++refN) + ' 0 ' + SYMBOLS[current] + ' ' + side.toUpperCase() + ' ' + type + ' ' + $('tif').value + ' ' + price + ' ' + qty)
       .split('\n').filter(Boolean).map(JSON.parse);
     const ack = lines.find((l) => l.type === 'ack' || l.type === 'error');
     const trades = lines.filter((l) => l.type === 'trade');
-    if (!ack || ack.type === 'error') $('msg').textContent = ack ? ack.reason : 'no reply';
-    else if (ack.status === 'rejected') $('msg').textContent = 'Rejected: ' + ack.reason + '.';
-    else $('msg').textContent = 'Order ' + ack.id + ': ' + ack.status + '. Filled ' + ack.filled + ' in ' + trades.length + ' trade' + (trades.length === 1 ? '' : 's') +
-      (ack.remaining ? (ack.status === 'resting' ? ', ' + ack.remaining + ' resting.' : ', ' + ack.remaining + ' dropped.') : '.');
-    draw();
-  };
+    if (ack && ack.id !== undefined) myIds.add(ack.id);
+    trades.forEach((t) => mySeqs.add(t.seq));
+    if (!ack || ack.type === 'error') say(ack ? ack.reason : 'no reply', 'bad');
+    else if (ack.status === 'rejected') say('Rejected: ' + ack.reason + '.', 'bad');
+    else {
+      const verb = side === 'buy' ? 'bought' : 'sold';
+      const prices = [...new Set(trades.map((t) => t.price))].join(', ');
+      let text = 'Order ' + ack.id + ' ' + (ack.status === 'cancelled' ? 'done' : ack.status) + ': ';
+      text += ack.filled ? 'you ' + verb + ' ' + fmt(ack.filled) + ' at ' + prices + ' in ' + trades.length + ' trade' + (trades.length === 1 ? '' : 's')
+        : 'nothing traded' + (ack.status === 'resting' ? ' yet' : '');
+      text += ack.remaining ? (ack.status === 'resting' ? ', ' + fmt(ack.remaining) + ' waiting in the book.' : ', ' + fmt(ack.remaining) + ' dropped.') : '.';
+      say(text, ack.filled ? 'fill' : 'rest');
+    }
+    draw(true);
+  }
+  $('form').onsubmit = (e) => { e.preventDefault(); send(); };
+
+  $('tryBuy').onclick = () => { const a = last.asks[0]; if (!a) return; fill('buy', 'LIMIT', 'GTC', a[0], Math.min(10, a[1])); send(); };
+  $('trySell').onclick = () => { const b = last.bids[0]; if (!b) return; fill('sell', 'LIMIT', 'GTC', b[0], Math.min(10, b[1])); send(); };
+  $('tryRest').onclick = () => { fill('buy', 'LIMIT', 'GTC', restPrice(last), 10); send(); };
+  $('tryRun').onclick = () => $('simBtn').click();
 
   // Simulate traffic: run seeded random operations in batches, timing only the engine call.
   function frame() {
@@ -275,11 +502,16 @@
     running = !running;
     $('simBtn').classList.toggle('on', running);
     $('simBtn').textContent = running ? 'Stop traffic' : 'Simulate traffic';
+    $('tryRun').classList.toggle('on', running);
+    $('tryRunTitle').textContent = running ? 'Stop traffic' : 'Simulate traffic';
     if (running) { window_.length = 0; requestAnimationFrame(frame); }
   };
   $('resetBtn').onclick = () => {
     api.init(Math.max(0, Math.floor(Number($('seed').value)) || 0));
-    totalOps = 0; totalTrades = 0; window_.length = 0; priceSet = false; $('msg').textContent = ''; $('rate').textContent = '0'; draw();
+    totalOps = 0; totalTrades = 0; window_.length = 0; priceSet = false; lastTradeSeq = -1;
+    myIds.clear(); mySeqs.clear(); prevMine = new Map();
+    say('Started a fresh market with seed ' + (Math.max(0, Math.floor(Number($('seed').value)) || 0) + '.'), 'rest');
+    $('msg').textContent = ''; $('rate').textContent = '0'; draw(true);
   };
 
   setInterval(() => {
@@ -287,7 +519,8 @@
     const ops = window_.reduce((a, w) => a + w.ops, 0), ms = window_.reduce((a, w) => a + w.ms, 0);
     if (running && ms > 0) $('rate').textContent = fmt(Math.round(ops / (ms / 1000)));
   }, 150);
-  draw();
+  updateSubmit();
+  draw(true);
   window.__matchbook = { api };
 })();
 </script>
