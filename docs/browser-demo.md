@@ -1,6 +1,6 @@
 # Browser demo (WebAssembly)
 
-The exchange compiled to WebAssembly so you can try it in a web page, with no server: **https://andyhetianjun.github.io/matchbook/**
+The exchange compiled to WebAssembly so you can try it in a web page, with no server: **https://matchbook.andyhe.ca/**
 
 ![The demo page](img/demo.png)
 
@@ -41,8 +41,8 @@ python3 -m http.server -d site 8000   # then open http://localhost:8000/  (stop 
 ```
 
 The `pages` GitHub Actions workflow (`.github/workflows/pages.yml`) runs the same script with an Emscripten setup
-action and publishes `site/` on each push to main. All paths on the page are relative, so it works under the
-`/matchbook/` address that GitHub Pages uses.
+action and publishes `site/` on each push to main. All paths on the page are relative, so it works at
+matchbook.andyhe.ca or from any sub-folder.
 
 ## How it works
 

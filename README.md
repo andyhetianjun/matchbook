@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/andyhetianjun/matchbook/actions/workflows/ci.yml/badge.svg)](https://github.com/andyhetianjun/matchbook/actions/workflows/ci.yml)
 
-**Try it in your browser: https://andyhetianjun.github.io/matchbook/** (the engine compiled to WebAssembly; no server)
+**Try it in your browser: https://matchbook.andyhe.ca/** (the engine compiled to WebAssembly; no server)
 
 ![Placing orders, then simulating traffic in the browser demo](docs/img/demo.gif)
 
